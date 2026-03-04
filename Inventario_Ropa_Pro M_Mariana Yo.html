@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Inventario Profesional de Ropa</title>
+    <style>
+        body { font-family: Arial; margin: 40px; }
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+        th, td { border: 1px solid black; padding: 8px; text-align: center; }
+        th { background-color: #f2f2f2; }
+        img { width: 60px; height: 60px; object-fit: cover; }
+        #adminPanel { display: none; margin-top: 20px; }
+        .admin-col { display: none; }
+        button { margin: 2px; }
+    </style>
+</head>
+<body>
+
+<h2>Catálogo de Ropa</h2>
+
+<table>
+    <thead>
+        <tr>
+            <th>Imagen</th>
+            <th>Código</th>
+            <th>Producto</th>
+            <th>Talla</th>
+            <th>Color</th>
+            <th>Cantidad</th>
+            <th>Precio</th>
+            <th class="admin-col">Acciones</th>
+        </tr>
+    </thead>
+    <tbody id="tablaInventario"></tbody>
+</table>
+
+<br>
+<button onclick="mostrarLogin()">Acceso Administrador</button>
+
+<div id="adminPanel">
+    <h3>Panel del Propietario</h3>
+    <input type="text" id="codigo" placeholder="Código">
+    <input type="text" id="producto" placeholder="Producto">
+    <input type="text" id="talla" placeholder="Talla (S, M, L)">
+    <input type="text" id="color" placeholder="Color">
+    <input type="number" id="cantidad" placeholder="Cantidad">
+    <input type="number" id="precio" placeholder="Precio">
+    <input type="file" id="imagen" accept="image/*">
+    <button onclick="guardarProducto()">Guardar</button>
+</div>
+
+<script>
+let inventario = JSON.parse(localStorage.getItem("inventario")) || [];
+let esAdmin = false;
+let indiceEditando = null;
+
+function guardarInventario() {
+    localStorage.setItem("inventario", JSON.stringify(inventario));
+}
+
+function mostrarInventario() {
+    let tabla = document.getElementById("tablaInventario");
+    tabla.innerHTML = "";
+
+    inventario.forEach((item, index) => {
+        let fila = tabla.insertRow();
+
+        fila.insertCell(0).innerHTML = item.imagen ? `<img src="${item.imagen}">` : "";
+        fila.insertCell(1).innerHTML = item.codigo;
+        fila.insertCell(2).innerHTML = item.producto;
+        fila.insertCell(3).innerHTML = item.talla;
+        fila.insertCell(4).innerHTML = item.color;
+        fila.insertCell(5).innerHTML = item.cantidad;
+        fila.insertCell(6).innerHTML = "$" + item.precio;
+
+        let celdaAccion = fila.insertCell(7);
+        celdaAccion.className = "admin-col";
+
+        if (esAdmin) {
+            celdaAccion.innerHTML = `
+                <button onclick="editarProducto(${index})">Editar</button>
+                <button onclick="sumarStock(${index})">+ Stock</button>
+                <button onclick="descontarVenta(${index})">Venta</button>
+                <button onclick="modificarPrecio(${index})">Precio</button>
+                <button onclick="eliminarProducto(${index})">Eliminar</button>
+            `;
+        }
+    });
+
+    if (esAdmin) {
+        document.querySelectorAll(".admin-col").forEach(col => col.style.display = "table-cell");
+    }
+}
+
+function guardarProducto() {
+    let codigo = document.getElementById("codigo").value.trim();
+    let producto = document.getElementById("producto").value.trim();
+    let talla = document.getElementById("talla").value.trim();
+    let color = document.getElementById("color").value.trim();
+    let cantidad = parseInt(document.getElementById("cantidad").value);
+    let precio = parseFloat(document.getElementById("precio").value);
+    let archivo = document.getElementById("imagen").files[0];
+
+    if (!codigo || !producto || !talla || !color || isNaN(cantidad) || isNaN(precio)) {
+        alert("Completa todos los campos");
+        return;
+    }
+
+    let lector = new FileReader();
+
+    lector.onload = function(e) {
+        let imagenBase64 = e.target.result;
+
+        if (indiceEditando !== null) {
+            inventario[indiceEditando] = {
+                codigo,
+                producto,
+                talla,
+                color,
+                cantidad,
+                precio,
+                imagen: imagenBase64 || inventario[indiceEditando].imagen
+            };
+            indiceEditando = null;
+        } else {
+            inventario.push({ codigo, producto, talla, color, cantidad, precio, imagen: imagenBase64 });
+        }
+
+        guardarInventario();
+        mostrarInventario();
+        limpiarFormulario();
+    };
+
+    if (archivo) {
+        lector.readAsDataURL(archivo);
+    } else {
+        lector.onload({ target: { result: null } });
+    }
+}
+
+function editarProducto(index) {
+    let item = inventario[index];
+
+    document.getElementById("codigo").value = item.codigo;
+    document.getElementById("producto").value = item.producto;
+    document.getElementById("talla").value = item.talla;
+    document.getElementById("color").value = item.color;
+    document.getElementById("cantidad").value = item.cantidad;
+    document.getElementById("precio").value = item.precio;
+
+    indiceEditando = index;
+}
+
+function sumarStock(index) {
+    let cantidad = parseInt(prompt("¿Cuántas piezas llegaron?"));
+    if (!isNaN(cantidad) && cantidad > 0) {
+        inventario[index].cantidad += cantidad;
+        guardarInventario();
+        mostrarInventario();
+    }
+}
+
+function descontarVenta(index) {
+    let venta = parseInt(prompt("¿Cuántas piezas se vendieron?"));
+    if (!isNaN(venta) && venta > 0) {
+        inventario[index].cantidad -= venta;
+        if (inventario[index].cantidad < 0) inventario[index].cantidad = 0;
+        guardarInventario();
+        mostrarInventario();
+    }
+}
+
+function modificarPrecio(index) {
+    let nuevoPrecio = parseFloat(prompt("Ingrese el nuevo precio:"));
+    if (!isNaN(nuevoPrecio) && nuevoPrecio > 0) {
+        inventario[index].precio = nuevoPrecio;
+        guardarInventario();
+        mostrarInventario();
+    } else {
+        alert("Precio inválido");
+    }
+}
+
+function eliminarProducto(index) {
+    if (confirm("¿Seguro que deseas eliminar este producto?")) {
+        inventario.splice(index, 1);
+        guardarInventario();
+        mostrarInventario();
+    }
+}
+
+function limpiarFormulario() {
+    document.getElementById("codigo").value = "";
+    document.getElementById("producto").value = "";
+    document.getElementById("talla").value = "";
+    document.getElementById("color").value = "";
+    document.getElementById("cantidad").value = "";
+    document.getElementById("precio").value = "";
+    document.getElementById("imagen").value = "";
+}
+
+function mostrarLogin() {
+    let contraseña = prompt("Ingrese contraseña:");
+
+    if (contraseña === "1234") {
+        esAdmin = true;
+        document.getElementById("adminPanel").style.display = "block";
+        mostrarInventario();
+    } else {
+        alert("Contraseña incorrecta");
+    }
+}
+
+mostrarInventario();
+</script>
+
+</body>
+</html>
